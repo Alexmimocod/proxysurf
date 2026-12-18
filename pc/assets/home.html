@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>AntiBrowser</title>
+<style>
+  :root { --red: rgb(200,42,38); --black: rgb(24,22,20); --white: rgb(245,242,238); --gray: rgb(210,205,198); }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background: var(--black); color: var(--white); font-family: "Segoe UI", Arial, sans-serif;
+         min-height:100vh; display:flex; flex-direction:column; align-items:center; padding-top:12vh; }
+  .logo { font-size: 44px; font-weight: 700; letter-spacing: 1px; }
+  .logo span { color: var(--red); }
+  .sub { color: var(--gray); margin: 6px 0 34px; font-size: 14px; }
+  .bar { display:flex; width: min(720px, 90vw); background: rgb(40,37,34); border: 2px solid rgb(60,56,52);
+         border-radius: 999px; overflow:hidden; }
+  .bar:focus-within { border-color: var(--red); }
+  .bar input { flex:1; background:none; border:none; outline:none; color: var(--white);
+               font-size: 17px; padding: 15px 24px; }
+  .bar button { background: var(--red); border:none; color:#fff; font-size:16px; font-weight:600;
+                padding: 0 30px; cursor:pointer; }
+  .bar button:hover { filter: brightness(1.15); }
+  .quick { display:flex; gap:14px; margin-top:30px; flex-wrap:wrap; justify-content:center; }
+  .quick a { display:inline-block; background: rgb(40,37,34); color: var(--white); text-decoration:none;
+             padding: 10px 20px; border-radius: 10px; font-size:14px; border:1px solid rgb(60,56,52); }
+  .quick a:hover { border-color: var(--red); }
+  .ip { margin-top:38px; color: var(--gray); font-size:14px; min-height:20px; }
+  .ip b { color: var(--white); }
+  .foot { position:fixed; bottom:16px; color: rgb(120,115,110); font-size:12px; }
+</style>
+</head>
+<body>
+  <div class="logo">Anti<span>Browser</span></div>
+  <div class="sub" id="sub">анонимный профиль</div>
+  <div class="bar">
+    <input id="addr" placeholder="Введите адрес или поисковый запрос и нажмите Enter" autofocus>
+    <button onclick="go()">Перейти</button>
+  </div>
+  <div class="quick">
+    <a href="https://www.pinterest.com">Pinterest</a>
+    <a href="https://www.google.com">Google</a>
+    <a href="https://dash.cloudflare.com">Cloudflare</a>
+    <a href="https://github.com">GitHub</a>
+    <a href="https://web.telegram.org/a/">Telegram</a>
+    <a href="https://abrahamjuliot.github.io/creepjs/">Тест антидетекта</a>
+  </div>
+  <div class="ip" id="ip">Проверяю ваш IP…</div>
+  <div class="foot">Вкладки: Ctrl+T — новая · Ctrl+W — закрыть · профиль и куки сохраняются</div>
+<script>
+  const q = new URLSearchParams(location.search);
+  const prof = q.get('profile') || '';
+  const label = (q.get('label') || '').replace(/_/g, ' ');
+  const subEl = document.getElementById('sub');
+  subEl.textContent =
+    'профиль: ' + prof + (label ? ' · прокси: ' + label : ' · без прокси');
+
+  function go() {
+    let v = document.getElementById('addr').value.trim();
+    if (!v) return;
+    if (!/^https?:\/\//i.test(v)) {
+      if (v.includes('.') && !v.includes(' ')) v = 'https://' + v;
+      else v = 'https://www.google.com/search?q=' + encodeURIComponent(v);
+    }
+    location.href = v;
+  }
+  document.getElementById('addr').addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+
+  // Показ внешнего IP, страны, таймзоны и МЕСТНОГО ВРЕМЕНИ прокси (часы в онлайне).
+  // Запрос идёт ЧЕРЕЗ прокси; таймзона — из самого браузера (Intl), часы тикают каждую секунду.
+  fetch('https://ipinfo.io/json').then(r => r.json()).then(j => {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    subEl.innerHTML = 'профиль: ' + prof + (label ? ' · прокси: ' + label : ' · без прокси')
+      + ' · ' + (j.country || '?') + ' · ' + tz + ' <b><span id="clock"></span></b>';
+    const clockEl = document.getElementById('clock');
+    const fmt = () => new Date().toLocaleTimeString('ru-RU',
+      {timeZone: tz, hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false});
+    const tick = () => { clockEl.textContent = '· сейчас там ' + fmt(); };
+    tick();
+    setInterval(tick, 1000);
+    document.getElementById('ip').innerHTML =
+      'Ваш IP: <b>' + j.ip + '</b> · ' + (j.country || '') + ' · ' + (j.city || '') +
+      ' · ' + (j.org || '') + ' · таймзона: ' + tz;
+  }).catch(() => {
+    document.getElementById('ip').textContent = 'IP не определён (прокси не отвечает?)';
+  });
+</script>
+</body>
+</html>
