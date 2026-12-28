@@ -15,27 +15,27 @@ $pyDir = Join-Path $base 'python'
 $py    = Join-Path $pyDir 'python.exe'
 $pyw   = Join-Path $pyDir 'pythonw.exe'
 
-if (-not (Test-Path $py)) {
-    Say 'Скачиваю Python (portable, без прав администратора)...'
-    $zip = Join-Path $base 'python.zip'
-    Invoke-WebRequest -UseBasicParsing 'https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip' -OutFile $zip
-    Expand-Archive -Force $zip $pyDir
-    Remove-Item $zip -Force
+function Test-Tkinter {
+    if (-not (Test-Path $py)) { return $false }
+    & $py -c "import tkinter" 2>$null | Out-Null
+    return ($LASTEXITCODE -eq 0)
+}
 
-    # включаем site-packages в портативном Python
-    $pth = Get-ChildItem $pyDir -Filter 'python*._pth' | Select-Object -First 1
-    if ($pth) {
-        $t = Get-Content $pth.FullName -Raw
-        $t = $t -replace '#import site', 'import site'
-        if ($t -notmatch 'Lib\\site-packages') { $t = $t + "`r`nLib\site-packages`r`n" }
-        Set-Content -Path $pth.FullName -Value $t -Encoding ASCII
-    }
-
-    Say 'Ставлю pip...'
-    $gp = Join-Path $base 'get-pip.py'
-    Invoke-WebRequest -UseBasicParsing 'https://bootstrap.pypa.io/get-pip.py' -OutFile $gp
-    & $py $gp --no-warn-script-location
-    Remove-Item $gp -Force
+if (-not (Test-Tkinter)) {
+    # убираем старый/неполный Python (например, embeddable без tkinter)
+    if (Test-Path $pyDir) { Remove-Item -Recurse -Force $pyDir -ErrorAction SilentlyContinue }
+    Say 'Скачиваю Python 3.12 (полный, с Tkinter)...'
+    $exe = Join-Path $base 'python-setup.exe'
+    Invoke-WebRequest -UseBasicParsing 'https://www.python.org/ftp/python/3.12.10/python-3.12.10-amd64.exe' -OutFile $exe
+    Say 'Устанавливаю Python (тихо, без прав администратора)...'
+    $argLine = '/quiet InstallAllUsers=0 PrependPath=0 Include_pip=1 Include_tcltk=1 Include_test=0 Shortcuts=0 Include_launcher=0 TargetDir="' + $pyDir + '"'
+    Start-Process -FilePath $exe -ArgumentList $argLine -Wait
+    Remove-Item $exe -Force
+    if (-not (Test-Path $py)) { throw 'Python не установился — запустите установщик ещё раз' }
+    if (-not (Test-Tkinter)) { throw 'В установленном Python нет tkinter' }
+    Say 'Python с Tkinter установлен.'
+} else {
+    Say 'Python с Tkinter уже на месте.'
 }
 
 Say 'Ставлю зависимости (playwright, pillow, psutil)...'
