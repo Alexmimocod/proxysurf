@@ -4,25 +4,55 @@
 <title>ProxySurf — скачать</title>
 <style>
  body{background:#181614;color:#f5f2ee;font-family:sans-serif;padding:24px 16px;text-align:center}
- .logo{font-size:30px;font-weight:700}.logo span{color:#c82a26}
+ .logo{font-size:32px;font-weight:700;letter-spacing:.5px}.logo span{color:#c82a26}
  .ver{display:inline-block;background:#c82a26;color:#fff;font-size:13px;font-weight:700;
       padding:4px 14px;border-radius:999px;margin:8px 0 2px}
- a.btn{display:inline-block;background:#c82a26;color:#fff;text-decoration:none;padding:16px 34px;border-radius:12px;font-size:19px;font-weight:700;margin-top:22px}
+ .cards{display:flex;flex-wrap:wrap;gap:18px;justify-content:center;margin-top:26px}
+ .card{background:#24211e;border:1px solid #3c3834;border-radius:16px;padding:22px;width:330px;max-width:92vw;text-align:left}
+ .card h2{margin:0 0 6px;font-size:20px}
+ .card .sub{color:#9a948c;font-size:13px;margin-bottom:16px;line-height:1.5}
+ a.btn{display:block;text-align:center;background:#c82a26;color:#fff;text-decoration:none;padding:15px 20px;border-radius:12px;font-size:17px;font-weight:700}
+ a.btn.blue{background:#2b5fa8}
  p{color:#9a948c;font-size:14px;line-height:1.6}
- ol{text-align:left;display:inline-block;color:#c9c4bd;font-size:14px;line-height:1.8}
- .old{color:#6a655f;font-size:12px;margin-top:26px}
+ ol{color:#c9c4bd;font-size:13px;line-height:1.7;padding-left:20px;margin:14px 0 0}
+ code{background:#181614;padding:1px 5px;border-radius:5px;color:#f5f2ee}
+ .old{color:#6a655f;font-size:12px;margin-top:28px}
+ .tag{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;margin-left:6px;vertical-align:middle}
+ .tag.new{background:#1e5c32;color:#9be7b0}
 </style></head>
 <body>
 <div class="logo">Proxy<span>Surf</span></div>
 <div class="ver">последняя версия: 2.6</div>
-<p>Браузер для серфинга через ваш socks5-прокси.<br>Вставили прокси — поехали.</p>
-<a class="btn" href="ProxySurf-v2.6.apk" download>СКАЧАТЬ ProxySurf-v2.6.apk</a>
-<p>Установка:</p>
-<ol>
-<li>Откройте скачанный файл</li>
-<li>Разрешите установку из этого источника (одноразово)</li>
-<li>В приложении: 🌐 → вставьте строку вида<br><code>socks5://user:pass@ip:port</code> → «Применить»</li>
-<li>Проверка версии: в строке статуса под панелью написано «ProxySurf v2.6»</li>
-</ol>
+<p>Браузер с антидетектом через ваш socks5-прокси.<br>Вставили прокси — поехали.</p>
+
+<div class="cards">
+
+  <div class="card">
+    <h2>📱 Для телефона (Android)</h2>
+    <div class="sub">APK-файл. Установка вручную, обновление — поверх старой версии.</div>
+    <a class="btn" href="ProxySurf-v2.6.apk" download>СКАЧАТЬ ProxySurf-v2.6.apk</a>
+    <ol>
+      <li>Откройте скачанный файл</li>
+      <li>Разрешите установку из этого источника (одноразово)</li>
+      <li>В приложении: 🌐 → вставьте строку <code>socks5://user:pass@ip:port</code> → «Применить»</li>
+      <li>Проверка версии: на стартовой странице «ProxySurf v2.6»</li>
+    </ol>
+  </div>
+
+  <div class="card">
+    <h2>💻 Для ПК (Windows 10/11) <span class="tag new">самоустановка</span></h2>
+    <div class="sub">Один файл: скачали → запустили → сам скачает Python и Chromium, поставит программу и создаст ярлык <b>ProxySurf</b> на рабочем столе. Права администратора не нужны.</div>
+    <a class="btn blue" href="ProxySurf-PC-Setup.cmd" download>СКАЧАТЬ ProxySurf-PC-Setup.cmd</a>
+    <ol>
+      <li>Если Windows покажет «Система защитила ваш компьютер» — «Подробнее» → «Выполнить всё равно» (это обычный скрипт установки)</li>
+      <li>Дождитесь надписи «ГОТОВО» (3–10 минут, качает ~200 МБ)</li>
+      <li>На рабочем столе появится ярлык <b>ProxySurf</b> — запускайте его</li>
+      <li>Выберите профиль → 🌐 ПРОКСИ → вставьте прокси → «Добавить и применить» → «ЗАПУСТИТЬ БРАУЗЕР»</li>
+    </ol>
+    <p style="margin-top:12px;font-size:12px">Ставится в <code>%LOCALAPPDATA%\ProxySurfPC</code>. Обновление — кнопкой «⬆ Обновить до последней» вверху панели.</p>
+  </div>
+
+</div>
+
 <p class="old"><a href="ProxySurf.apk" style="color:#6a655f">старая ссылка (ProxySurf.apk)</a></p>
 </body></html>
