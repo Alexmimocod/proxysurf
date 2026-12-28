@@ -11,25 +11,36 @@ function Get-File($url, $out) {
     Invoke-WebRequest -UseBasicParsing $url -OutFile $out -ErrorAction Stop
 }
 
-Say ("Папка установки: " + $base)
-New-Item -ItemType Directory -Force -Path $base | Out-Null
-New-Item -ItemType Directory -Force -Path (Join-Path $base 'assets') | Out-Null
-
-$pyDir = Join-Path $base 'python'
-$py    = Join-Path $pyDir 'python.exe'
-$pyw   = Join-Path $pyDir 'pythonw.exe'
-
-function Test-Module($mod) {
-    if (-not (Test-Path $py)) { return $false }
+function Test-Py($exe) {
+    if (-not $exe -or -not (Test-Path $exe)) { return $false }
     $old = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
-    & $py -c "import $mod" *> $null
+    & $exe -c "import tkinter" *> $null
     $code = $LASTEXITCODE
     $ErrorActionPreference = $old
     return ($code -eq 0)
 }
 
-if (-not (Test-Module 'tkinter')) {
+function Find-Py {
+    $cands = @(
+        (Join-Path $base 'python\python.exe'),
+        (Join-Path $env:LOCALAPPDATA 'Programs\Python\Python312\python.exe'),
+        (Join-Path $env:LOCALAPPDATA 'Programs\Python\Python311\python.exe'),
+        (Join-Path $env:LOCALAPPDATA 'Programs\Python\Python313\python.exe')
+    )
+    $cmd = Get-Command python.exe -ErrorAction SilentlyContinue
+    if ($cmd) { $cands += $cmd.Source }
+    foreach ($c in $cands) { if (Test-Py $c) { return $c } }
+    return $null
+}
+
+Say ("Папка установки: " + $base)
+New-Item -ItemType Directory -Force -Path $base | Out-Null
+New-Item -ItemType Directory -Force -Path (Join-Path $base 'assets') | Out-Null
+
+$py = Find-Py
+if (-not $py) {
+    $pyDir = Join-Path $base 'python'
     # убираем старый/неполный Python (например, embeddable без tkinter)
     if (Test-Path $pyDir) { Remove-Item -Recurse -Force $pyDir -ErrorAction SilentlyContinue }
     Say 'Скачиваю Python 3.12 (полный, с Tkinter)...'
@@ -37,19 +48,21 @@ if (-not (Test-Module 'tkinter')) {
     try { Get-File 'https://www.python.org/ftp/python/3.12.10/python-3.12.10-amd64.exe' $exe }
     catch { Say ('ОШИБКА скачивания Python: ' + $_.Exception.Message); return }
     Say 'Устанавливаю Python (тихо, без прав администратора, 1-2 минуты)...'
-    $argLine = '/quiet InstallAllUsers=0 PrependPath=0 Include_pip=1 Include_tcltk=1 Include_test=0 Shortcuts=0 Include_launcher=0 TargetDir="' + $pyDir + '"'
+    $argLine = '/quiet InstallAllUsers=0 PrependPath=0 Include_pip=1 Include_tcltk=1 Include_test=0 Shortcuts=0 Include_launcher=0 InstallLauncherAllUsers=0 TargetDir="' + $pyDir + '"'
     Start-Process -FilePath $exe -ArgumentList $argLine -Wait
     Remove-Item $exe -Force -ErrorAction SilentlyContinue
-    if (-not (Test-Path $py)) { Say 'ОШИБКА: Python не установился — запустите установщик ещё раз'; return }
-    if (-not (Test-Module 'tkinter')) { Say 'ОШИБКА: в Python нет tkinter'; return }
-    Say 'Python с Tkinter установлен.'
-} else {
-    Say 'Python с Tkinter уже на месте.'
+    $py = Find-Py
 }
+if (-not $py) { Say 'ОШИБКА: не найден Python с Tkinter — запустите установщик ещё раз'; return }
+
+$pyDir = Split-Path $py
+$pyw   = Join-Path $pyDir 'pythonw.exe'
+Say ('Использую Python: ' + $py)
 
 Say 'Ставлю зависимости (playwright, pillow, psutil)...'
+& $py -m pip --version *> $null
+if ($LASTEXITCODE -ne 0) { Say 'Ставлю pip...'; & $py -m ensurepip --upgrade }
 & $py -m pip install --disable-pip-version-check --no-warn-script-location playwright pillow psutil *> $null
-if (-not (Test-Module 'playwright')) { Say 'ОШИБКА: не установился playwright (проверьте интернет)'; return }
 
 Say 'Скачиваю Chromium для антидетект-браузера (~130 МБ, один раз)...'
 & $py -m playwright install chromium
