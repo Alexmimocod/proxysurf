@@ -6,6 +6,7 @@ try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::
 $base = Join-Path $env:LOCALAPPDATA 'ProxySurfPC'
 $raw  = 'https://raw.githubusercontent.com/Alexmimocod/proxysurf/main/pc/'
 $log  = Join-Path $env:LOCALAPPDATA 'ProxySurfPC_install.log'
+$flag = Join-Path $env:LOCALAPPDATA 'ProxySurfPC_install_ok.flag'
 
 function Log($m) {
     $line = ("[ProxySurf] " + $m)
@@ -45,14 +46,34 @@ function Find-Py {
     return $null
 }
 
+Remove-Item $flag -Force -ErrorAction SilentlyContinue
 Say ("Папка установки: " + $base)
 New-Item -ItemType Directory -Force -Path $base | Out-Null
 New-Item -ItemType Directory -Force -Path (Join-Path $base 'assets') | Out-Null
 
+# --- очистка старой версии программы (профили/прокси/настройки НЕ трогаем) ---
+Say 'Останавливаю старую версию ProxySurf (если запущена)...'
+try {
+    Get-CimInstance Win32_Process -Filter "Name='pythonw.exe' or Name='python.exe'" |
+        Where-Object { $_.CommandLine -like '*ProxySurfPC*' } |
+        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    Start-Sleep -Milliseconds 800
+} catch {}
+Say 'Удаляю старые файлы программы (профили и прокси сохраняются)...'
+foreach ($f in @('browser_app.py', 'anti_engine.py', 'icon.ico')) {
+    Remove-Item (Join-Path $base $f) -Force -ErrorAction SilentlyContinue
+}
+Remove-Item (Join-Path $base 'assets') -Recurse -Force -ErrorAction SilentlyContinue
+# старый неполный python внутри папки (без tkinter) — уберём
+$localPy = Join-Path $base 'python'
+if ((Test-Path $localPy) -and -not (Test-Py (Join-Path $localPy 'python.exe'))) {
+    Remove-Item $localPy -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+# --- Python с Tkinter ---
 $py = Find-Py
 if (-not $py) {
     $pyDir = Join-Path $base 'python'
-    # убираем старый/неполный Python (например, embeddable без tkinter)
     if (Test-Path $pyDir) { Remove-Item -Recurse -Force $pyDir -ErrorAction SilentlyContinue }
     Say 'Python не найден. Скачиваю Python 3.12 (полный, с Tkinter)...'
     $exe = Join-Path $base 'python-setup.exe'
@@ -79,7 +100,7 @@ if (-not $py) {
 }
 if (-not $py) {
     Say 'ОШИБКА: не удалось установить Python с Tkinter.'
-    Say 'Проверьте интернет, затем запустите ProxySurf-PC-Setup.cmd ещё раз.'
+    Say 'Проверьте интернет, затем запустите установщик ещё раз.'
     Say ('Лог сохранён: ' + $log)
     return
 }
@@ -120,6 +141,7 @@ foreach ($f in @('browser_app.py', 'anti_engine.py', 'assets/home.html', 'icon.i
 Say 'Создаю ярлык на рабочем столе...'
 try {
     $lnkPath = Join-Path ([Environment]::GetFolderPath('Desktop')) 'ProxySurf.lnk'
+    Remove-Item $lnkPath -Force -ErrorAction SilentlyContinue
     $ws = New-Object -ComObject WScript.Shell
     $lnk = $ws.CreateShortcut($lnkPath)
     $lnk.TargetPath = $pyw
@@ -133,4 +155,6 @@ try {
 Say 'Запускаю ProxySurf...'
 try { Start-Process -FilePath $pyw -ArgumentList ('"' + (Join-Path $base 'browser_app.py') + '"') -WorkingDirectory $base }
 catch { Say ('ОШИБКА запуска: ' + $_.Exception.Message) }
+
+New-Item -ItemType File -Force -Path $flag -ErrorAction SilentlyContinue | Out-Null
 Say 'ГОТОВО! Ищите ярлык ProxySurf на рабочем столе.'
