@@ -34,12 +34,26 @@ CHROME_FULL = "145.0.7632.6"
 
 
 def find_channel():
-    """Настоящий Chrome/Edge (с кодеками) вместо Chromium Playwright. -> (channel, exe) или (None, None)."""
+    """Настоящий браузер с кодеками вместо Chromium Playwright.
+    Chrome/Edge -> channel, Yandex/Opera/Brave/Vivaldi -> их exe-файл. -> (channel|"exe", path) или (None, None)."""
+    pf = os.environ.get("ProgramFiles", r"C:\Program Files")
+    pf86 = os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")
+    lad = os.environ.get("LOCALAPPDATA", os.path.join(os.path.expanduser("~"), "AppData", "Local"))
     cands = [
-        ("chrome", os.path.expandvars(r"%ProgramFiles%\Google\Chrome\Application\chrome.exe")),
-        ("chrome", os.path.expandvars(r"%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe")),
-        ("msedge", os.path.expandvars(r"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe")),
-        ("msedge", os.path.expandvars(r"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe")),
+        ("chrome", os.path.join(pf, r"Google\Chrome\Application\chrome.exe")),
+        ("chrome", os.path.join(pf86, r"Google\Chrome\Application\chrome.exe")),
+        ("chrome", os.path.join(lad, r"Google\Chrome\Application\chrome.exe")),
+        ("msedge", os.path.join(pf86, r"Microsoft\Edge\Application\msedge.exe")),
+        ("msedge", os.path.join(pf, r"Microsoft\Edge\Application\msedge.exe")),
+        ("exe", os.path.join(lad, r"Yandex\YandexBrowser\Application\browser.exe")),
+        ("exe", os.path.join(pf, r"Yandex\YandexBrowser\Application\browser.exe")),
+        ("exe", os.path.join(pf86, r"Yandex\YandexBrowser\Application\browser.exe")),
+        ("exe", os.path.join(lad, r"Programs\Opera\opera.exe")),
+        ("exe", os.path.join(pf, r"Opera\opera.exe")),
+        ("exe", os.path.join(pf, r"BraveSoftware\Brave-Browser\Application\brave.exe")),
+        ("exe", os.path.join(lad, r"BraveSoftware\Brave-Browser\Application\brave.exe")),
+        ("exe", os.path.join(lad, r"Vivaldi\Application\vivaldi.exe")),
+        ("exe", os.path.join(pf, r"Vivaldi\Application\vivaldi.exe")),
     ]
     for ch, path in cands:
         if os.path.exists(path):
@@ -336,17 +350,17 @@ def launch_context(profile_name):
     # настоящий Chrome/Edge (полные кодеки H.264/AAC) вместо Chromium Playwright;
     # UA и sec-ch-ua подгоняем под реальную версию бинарника (§21.4)
     channel, exe = find_channel()
-    if channel:
-        ver = exe_version(exe)
-    else:
-        ver = None
+    ver = exe_version(exe) if exe else None
     if ver:
         major = ver.split(".")[0]
         full = ver
         ua = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
               "(KHTML, like Gecko) Chrome/%s.0.0.0 Safari/537.36" % major)
     else:
-        channel, major, full, ua = None, CHROME_MAJOR, CHROME_FULL, fp["user_agent"]
+        major = fp.get("ua_major", CHROME_MAJOR)
+        full = fp.get("ua_full", CHROME_FULL)
+        ua = fp.get("user_agent") or ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                                      "(KHTML, like Gecko) Chrome/%s.0.0.0 Safari/537.36" % major)
 
     fp = dict(fp)
     fp["user_agent"] = ua
@@ -385,7 +399,9 @@ def launch_context(profile_name):
             "sec-ch-ua-platform": '"Windows"',
         },
     }
-    if channel:
+    if channel == "exe" and exe:
+        kwargs["executable_path"] = exe
+    elif channel:
         kwargs["channel"] = channel
 
     if proxy and proxy.get("server"):
@@ -435,6 +451,10 @@ def main():
         if "has been closed" in msg or "TargetClosedError" in msg or "exitCode=21" in msg:
             log("[!] Профиль '%s' уже занят другим браузером." % args.profile)
             log("[!] Закройте все окна AntiBrowser с этим профилем и запустите снова.")
+        elif "Executable doesn't exist" in msg or "playwright install" in msg:
+            log("[!] Не найден браузер для запуска (ни Chrome/Edge/Yandex, ни Chromium Playwright).")
+            log("[!] Запустите установщик ProxySurf-PC-Setup.cmd ещё раз (он скачает Chromium)")
+            log("[!] или установите Google Chrome / Microsoft Edge.")
         else:
             log("[!] Ошибка запуска: %s" % msg[:300])
         sys.exit(2)
