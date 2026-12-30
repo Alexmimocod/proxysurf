@@ -498,56 +498,77 @@ AD_SKIP_JS = r"""
   try {
     if ((location.hostname || '').indexOf('youtube') < 0) return;
     var SKIP_SEL = ['.ytp-ad-skip-button', '.ytp-ad-skip-button-modern', '.ytp-skip-ad-button',
+                    '.ytp-ad-skip-button-modern button', '.ytp-ad-skip-button-slot button',
                     '.ytp-ad-skip-button-container button', '.ytp-ad-skip-button-container',
-                    'button[class*="ytp-ad-skip"]', 'button[class*="skip-button"]'];
+                    'button[class*="ytp-ad-skip"]', 'button[class*="ytp-skip"]',
+                    'button[class*="skip-button"]', '[class*="ytp-ad-skip"] button'];
     var CLOSE_SEL = ['.ytp-ad-overlay-close-button', '.ytp-ad-overlay-close-container',
-                     '.ytp-ad-overlay-slot .ytp-ad-overlay-close-button'];
-    var adPrevRate = null, adMutedByUs = false;
-    function isAd() {
-      return !!document.querySelector('.html5-video-player.ad-showing, .ytp-ad-player-overlay, .ytp-ad-player-overlay-layout');
-    }
+                     '.ytp-ad-overlay-slot .ytp-ad-overlay-close-button',
+                     '.ytp-ad-image-overlay .ytp-ad-overlay-close-button'];
+    var adPrevRate = null, adMutedByUs = false, adSince = 0;
     function visible(el) {
-      try { return el && el.offsetParent !== null && !el.disabled; } catch (e) { return false; }
+      try {
+        if (!el || el.disabled) return false;
+        var r = el.getBoundingClientRect();
+        if (r.width < 2 || r.height < 2) return false;
+        var cs = window.getComputedStyle(el);
+        if (!cs || cs.display === 'none' || cs.visibility === 'hidden') return false;
+        var op = parseFloat(cs.opacity);
+        if (!isNaN(op) && op < 0.05) return false;
+        return true;
+      } catch (e) { return false; }
+    }
+    function tryClick(el) {
+      try { el.click(); return true; } catch (e) { return false; }
+    }
+    function clickSkip() {
+      // 1) все известные селекторы, ВСЕ элементы, только реально видимые
+      for (var i = 0; i < SKIP_SEL.length; i++) {
+        var els;
+        try { els = document.querySelectorAll(SKIP_SEL[i]); } catch (e) { continue; }
+        for (var j = 0; j < els.length; j++) {
+          if (visible(els[j]) && tryClick(els[j])) return true;
+        }
+      }
+      // 2) текстовый поиск внутри плеера: «Пропустить…» / «Skip…»
+      var player = document.querySelector('.html5-video-player');
+      if (player) {
+        var btns = player.querySelectorAll('button, [role="button"], .ytp-button');
+        for (var k = 0; k < btns.length; k++) {
+          var t = (btns[k].innerText || btns[k].textContent || '').trim().toLowerCase();
+          if (!t || t.indexOf('navigation') >= 0) continue;
+          if ((t.indexOf('пропустить') === 0 || t.indexOf('skip') === 0) && visible(btns[k])) {
+            if (tryClick(btns[k])) return true;
+          }
+        }
+      }
+      return false;
+    }
+    function isAdClass() {
+      return !!document.querySelector('.html5-video-player.ad-showing, .ytp-ad-player-overlay, .ytp-ad-player-overlay-layout');
     }
     setInterval(function () {
       try {
         if ((location.hostname || '').indexOf('youtube') < 0) return;
-        // 1) закрываем баннеры-оверлеи
+        // закрываем баннеры-оверлеи
         for (var i = 0; i < CLOSE_SEL.length; i++) {
-          var c = document.querySelector(CLOSE_SEL[i]);
-          if (visible(c)) { try { c.click(); } catch (e) {} }
+          var cs = document.querySelectorAll(CLOSE_SEL[i]);
+          for (var c = 0; c < cs.length; c++) { if (visible(cs[c])) tryClick(cs[c]); }
         }
+        var clicked = clickSkip();
+        var ad = isAdClass() || clicked;
         var v = document.querySelector('video');
-        if (!isAd()) {
-          if (v && adPrevRate !== null) {
-            try { v.playbackRate = adPrevRate; } catch (e) {}
-            adPrevRate = null;
-          }
-          if (v && adMutedByUs) {
-            try { v.muted = false; } catch (e) {}
-            adMutedByUs = false;
-          }
+        if (!ad) {
+          adSince = 0;
+          if (v && adPrevRate !== null) { try { v.playbackRate = adPrevRate; } catch (e) {} adPrevRate = null; }
+          if (v && adMutedByUs) { try { v.muted = false; } catch (e) {} adMutedByUs = false; }
           return;
         }
-        // 2) реклама идёт: жмём «Пропустить» как только кнопка появилась
-        var clicked = false;
-        for (var j = 0; j < SKIP_SEL.length; j++) {
-          var b = document.querySelector(SKIP_SEL[j]);
-          if (visible(b)) { try { b.click(); clicked = true; } catch (e) {} break; }
-        }
-        if (!clicked) {
-          var btns = document.querySelectorAll('button');
-          for (var k = 0; k < btns.length; k++) {
-            var t = (btns[k].innerText || '').trim().toLowerCase();
-            if (visible(btns[k]) && (t.indexOf('пропустить') === 0 || t.indexOf('skip') === 0)) {
-              try { btns[k].click(); clicked = true; } catch (e) {}
-              break;
-            }
-          }
-        }
-        // 3) пока кнопки нет (непропускаемая часть) — перематываем рекламу в конец,
-        //    а если перемотка заблокирована — ускоряем 16x и глушим
-        if (!clicked && v) {
+        if (!adSince) adSince = Date.now();
+        // если клик по «Пропустить» только что сделан — даём ему сработать,
+        // перемотку/ускорение включаем, если реклама держится > 1.5 сек
+        if (clicked && Date.now() - adSince < 1500) return;
+        if (v) {
           try {
             if (adPrevRate === null) adPrevRate = v.playbackRate || 1;
             if (isFinite(v.duration) && v.duration > 0.5 && v.currentTime < v.duration - 0.3) {
@@ -558,7 +579,7 @@ AD_SKIP_JS = r"""
           } catch (e) {}
         }
       } catch (e) {}
-    }, 400);
+    }, 300);
   } catch (e) {}
 })();
 """
