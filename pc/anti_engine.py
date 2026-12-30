@@ -545,10 +545,14 @@ AD_SKIP_JS = r"""
             }
           }
         }
-        // 3) пока кнопки нет (непропускаемая часть) — ускоряем рекламу и глушим её
+        // 3) пока кнопки нет (непропускаемая часть) — перематываем рекламу в конец,
+        //    а если перемотка заблокирована — ускоряем 16x и глушим
         if (!clicked && v) {
           try {
             if (adPrevRate === null) adPrevRate = v.playbackRate || 1;
+            if (isFinite(v.duration) && v.duration > 0.5 && v.currentTime < v.duration - 0.3) {
+              try { v.currentTime = v.duration; } catch (e) {}
+            }
             if (v.playbackRate < 8) v.playbackRate = 16;
             if (!v.muted) { v.muted = true; adMutedByUs = true; }
           } catch (e) {}
