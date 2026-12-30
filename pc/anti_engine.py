@@ -432,6 +432,66 @@ def launch_context(profile_name):
     return pw, ctx, fp, proxy
 
 
+RESUME_FILL_JS = r"""
+(function () {
+  try {
+    var KEY = '__ps_resume_v1';
+    function vidKey() {
+      try {
+        var h = location.hostname || '';
+        var q = location.search || '';
+        if (h.indexOf('youtube.com') >= 0 || h.indexOf('youtu.be') >= 0) {
+          var m = q.match(/[?&]v=([A-Za-z0-9_-]{6,})/);
+          if (m) return 'yt:' + m[1];
+          if (location.pathname.indexOf('/shorts/') === 0) return 'yt:' + location.pathname.split('/')[2];
+        }
+        return 'u:' + location.origin + location.pathname + q;
+      } catch (e) { return null; }
+    }
+    function loadMap() { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { return {}; } }
+    function saveMap(m) { try { localStorage.setItem(KEY, JSON.stringify(m)); } catch (e) {} }
+    var curKey = null, lastSave = 0, pending = 0, seeked = false, fillStyle = null;
+    setInterval(function () {
+      try {
+        var v = document.querySelector('video');
+        var fs = document.fullscreenElement || document.webkitFullscreenElement || null;
+        // без чёрных полей в полноэкранном режиме: видео заполняет экран (края обрезаются)
+        if (fs && v) {
+          if (!fillStyle) {
+            fillStyle = document.createElement('style');
+            fillStyle.id = '__ps_fill_video';
+            fillStyle.textContent = 'video{object-fit:cover !important;}';
+            (document.head || document.documentElement).appendChild(fillStyle);
+          }
+        } else if (fillStyle) {
+          try { fillStyle.remove(); } catch (e) {}
+          fillStyle = null;
+        }
+        if (!v) return;
+        var k = vidKey();
+        if (!k) return;
+        // продолжить с места остановки
+        if (k !== curKey) { curKey = k; seeked = false; pending = loadMap()[k] || 0; }
+        var dur = (isFinite(v.duration) ? v.duration : 0);
+        if (!seeked && pending > 5 && dur > 0 && v.readyState >= 1) {
+          seeked = true;
+          var t = Math.min(pending, Math.max(0, dur - 3));
+          if (Math.abs(v.currentTime - t) > 4) { try { v.currentTime = t; } catch (e) {} }
+        }
+        var now = Date.now();
+        if (now - lastSave > 2000 && v.currentTime > 3 && dur > 0) {
+          lastSave = now;
+          if (!v.ended && v.currentTime < dur - 3) {
+            var m = loadMap(); m[k] = v.currentTime; saveMap(m);
+          }
+        }
+      } catch (e) {}
+    }, 1000);
+  } catch (e) {}
+})();
+"""
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--profile", required=True)
@@ -464,9 +524,11 @@ def main():
     log("[*] Профиль: %s | UA: %s" % (args.profile, fp["user_agent"]))
     log("[*] Запуск браузера...")
 
+    # init-скрипты на ВЕСЬ контекст (чтобы и новые вкладки получали антидетект
+    # и продолжение видео с места остановки)
+    ctx.add_init_script("(" + build_injection(fp) + ")();")
+    ctx.add_init_script(RESUME_FILL_JS)
     page = ctx.new_page()
-    # IIFE-обёртка — иначе инъекция молча не исполняется (§21.4)
-    page.add_init_script("(" + build_injection(fp) + ")();")
 
     home = "file:///" + HOME_PAGE.replace("\\", "/") + "?profile=" + args.profile
     if args.label:
