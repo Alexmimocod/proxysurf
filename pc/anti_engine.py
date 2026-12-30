@@ -390,6 +390,7 @@ def launch_context(profile_name):
         "args": launch_args,
         "user_agent": ua,
         "no_viewport": True,
+        "ignore_default_args": ["--enable-automation"],
         "locale": fp["language"],
         "timezone_id": fp["timezone_id"],
         "permissions": [],
@@ -460,7 +461,7 @@ RESUME_FILL_JS = r"""
           if (!fillStyle) {
             fillStyle = document.createElement('style');
             fillStyle.id = '__ps_fill_video';
-            fillStyle.textContent = 'video{object-fit:cover !important;}';
+            fillStyle.textContent = 'video{width:100vw !important;height:100vh !important;left:0 !important;top:0 !important;position:fixed !important;object-fit:cover !important;}';
             (document.head || document.documentElement).appendChild(fillStyle);
           }
         } else if (fillStyle) {
@@ -490,6 +491,50 @@ RESUME_FILL_JS = r"""
   } catch (e) {}
 })();
 """
+
+
+def sync_fullscreen(ctx, pages, fs_state):
+    """Если на странице включён fullscreen (видео), развернуть окно браузера
+    через CDP (windowState=fullscreen); при выходе — вернуть прежний размер."""
+    for p in pages:
+        try:
+            is_fs = bool(p.evaluate("!!document.fullscreenElement"))
+        except Exception:
+            continue
+        st = fs_state.get(p)
+        if st is None:
+            if not is_fs:
+                continue
+            try:
+                cdp = ctx.new_cdp_session(p)
+                w = cdp.send("Browser.getWindowForTarget")
+                st = {"cdp": cdp, "win": w["windowId"], "fs": False,
+                      "prev": w.get("bounds", {})}
+                fs_state[p] = st
+            except Exception:
+                continue
+        if is_fs != st["fs"]:
+            st["fs"] = is_fs
+            try:
+                if is_fs:
+                    try:
+                        st["prev"] = st["cdp"].send("Browser.getWindowForTarget").get("bounds", st["prev"])
+                    except Exception:
+                        pass
+                    st["cdp"].send("Browser.setWindowBounds",
+                                   {"windowId": st["win"], "bounds": {"windowState": "fullscreen"}})
+                else:
+                    st["cdp"].send("Browser.setWindowBounds",
+                                   {"windowId": st["win"], "bounds": {"windowState": "normal"}})
+                    prev = st["prev"] or {}
+                    if prev.get("width") and prev.get("height"):
+                        st["cdp"].send("Browser.setWindowBounds",
+                                       {"windowId": st["win"], "bounds": {
+                                           "left": prev.get("left", 10), "top": prev.get("top", 10),
+                                           "width": prev["width"], "height": prev["height"],
+                                           "windowState": "normal"}})
+            except Exception:
+                pass
 
 
 def main():
@@ -537,16 +582,21 @@ def main():
     log("[+] Браузер открыт. Работайте в нём; когда закроете все вкладки — он завершится.")
 
     # Пока есть открытые вкладки — живём; все закрыты → выход.
+    # Заодно следим за полноэкранным режимом страницы (видео YouTube):
+    # Playwright сам окно не разворачивает — делаем это через CDP (windowState=fullscreen),
+    # а при выходе из fullscreen возвращаем окно в обычное состояние.
+    fs_state = {}
     empty = 0
     while True:
-        time.sleep(1)
+        time.sleep(0.4)
         try:
             pages = [p for p in ctx.pages if not p.is_closed()]
         except Exception:
             break
+        sync_fullscreen(ctx, pages, fs_state)
         if len(pages) == 0:
             empty += 1
-            if empty >= 3:
+            if empty >= 8:
                 break
         else:
             empty = 0
