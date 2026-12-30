@@ -493,6 +493,73 @@ RESUME_FILL_JS = r"""
 """
 
 
+AD_SKIP_JS = r"""
+(function () {
+  try {
+    if ((location.hostname || '').indexOf('youtube') < 0) return;
+    var SKIP_SEL = ['.ytp-ad-skip-button', '.ytp-ad-skip-button-modern', '.ytp-skip-ad-button',
+                    '.ytp-ad-skip-button-container button', '.ytp-ad-skip-button-container',
+                    'button[class*="ytp-ad-skip"]', 'button[class*="skip-button"]'];
+    var CLOSE_SEL = ['.ytp-ad-overlay-close-button', '.ytp-ad-overlay-close-container',
+                     '.ytp-ad-overlay-slot .ytp-ad-overlay-close-button'];
+    var adPrevRate = null, adMutedByUs = false;
+    function isAd() {
+      return !!document.querySelector('.html5-video-player.ad-showing, .ytp-ad-player-overlay, .ytp-ad-player-overlay-layout');
+    }
+    function visible(el) {
+      try { return el && el.offsetParent !== null && !el.disabled; } catch (e) { return false; }
+    }
+    setInterval(function () {
+      try {
+        if ((location.hostname || '').indexOf('youtube') < 0) return;
+        // 1) закрываем баннеры-оверлеи
+        for (var i = 0; i < CLOSE_SEL.length; i++) {
+          var c = document.querySelector(CLOSE_SEL[i]);
+          if (visible(c)) { try { c.click(); } catch (e) {} }
+        }
+        var v = document.querySelector('video');
+        if (!isAd()) {
+          if (v && adPrevRate !== null) {
+            try { v.playbackRate = adPrevRate; } catch (e) {}
+            adPrevRate = null;
+          }
+          if (v && adMutedByUs) {
+            try { v.muted = false; } catch (e) {}
+            adMutedByUs = false;
+          }
+          return;
+        }
+        // 2) реклама идёт: жмём «Пропустить» как только кнопка появилась
+        var clicked = false;
+        for (var j = 0; j < SKIP_SEL.length; j++) {
+          var b = document.querySelector(SKIP_SEL[j]);
+          if (visible(b)) { try { b.click(); clicked = true; } catch (e) {} break; }
+        }
+        if (!clicked) {
+          var btns = document.querySelectorAll('button');
+          for (var k = 0; k < btns.length; k++) {
+            var t = (btns[k].innerText || '').trim().toLowerCase();
+            if (visible(btns[k]) && (t.indexOf('пропустить') === 0 || t.indexOf('skip') === 0)) {
+              try { btns[k].click(); clicked = true; } catch (e) {}
+              break;
+            }
+          }
+        }
+        // 3) пока кнопки нет (непропускаемая часть) — ускоряем рекламу и глушим её
+        if (!clicked && v) {
+          try {
+            if (adPrevRate === null) adPrevRate = v.playbackRate || 1;
+            if (v.playbackRate < 8) v.playbackRate = 16;
+            if (!v.muted) { v.muted = true; adMutedByUs = true; }
+          } catch (e) {}
+        }
+      } catch (e) {}
+    }, 400);
+  } catch (e) {}
+})();
+"""
+
+
 def sync_fullscreen(ctx, pages, fs_state):
     """Если на странице включён fullscreen (видео), развернуть окно браузера
     через CDP (windowState=fullscreen); при выходе — вернуть прежний размер."""
@@ -573,6 +640,7 @@ def main():
     # и продолжение видео с места остановки)
     ctx.add_init_script("(" + build_injection(fp) + ")();")
     ctx.add_init_script(RESUME_FILL_JS)
+    ctx.add_init_script(AD_SKIP_JS)
     page = ctx.new_page()
 
     home = "file:///" + HOME_PAGE.replace("\\", "/") + "?profile=" + args.profile
