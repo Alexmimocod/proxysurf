@@ -390,7 +390,6 @@ def launch_context(profile_name):
         "args": launch_args,
         "user_agent": ua,
         "no_viewport": True,
-        "device_scale_factor": fp["pixel_ratio"],
         "locale": fp["language"],
         "timezone_id": fp["timezone_id"],
         "permissions": [],
