@@ -379,13 +379,17 @@ def launch_context(profile_name):
         vw = max(vw, min(800, rw))
         vh = max(vh, min(500, rh))
 
+    # без виртуального viewport: иначе полноэкранный режим видео (Fullscreen API)
+    # не может развернуться на реальный экран (полосы слева/справа).
+    # Размер окна задаём явно и держим в пределах монитора.
+    launch_args.append("--window-size=%d,%d" % (vw, vh))
+
     kwargs = {
         "user_data_dir": os.path.join(PROFILES_DIR, profile_name),
         "headless": False,
         "args": launch_args,
         "user_agent": ua,
-        "viewport": {"width": vw, "height": vh},
-        "screen": {"width": fp["screen_width"], "height": fp["screen_height"]},
+        "no_viewport": True,
         "device_scale_factor": fp["pixel_ratio"],
         "locale": fp["language"],
         "timezone_id": fp["timezone_id"],
