@@ -18,7 +18,7 @@ PROFILES_DIR = os.path.join(APP_DIR, "profiles")
 PROXIES_FILE = os.path.join(APP_DIR, "proxies.json")
 CONFIG_FILE = os.path.join(APP_DIR, "config.json")
 
-APP_VERSION = "2.5"
+APP_VERSION = "2.6"
 UPDATE_BASE = "https://raw.githubusercontent.com/Alexmimocod/proxysurf/main/pc/"
 
 RED = "#c82a26"
